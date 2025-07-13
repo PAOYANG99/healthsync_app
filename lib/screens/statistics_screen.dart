@@ -10,7 +10,7 @@ class StatisticsScreen extends StatefulWidget {
 }
 
 class _StatisticsScreenState extends State<StatisticsScreen> {
-  List<Map<String, dynamic>> workouts = []; //เก็บรายการของ workouts ที่ดึงมาจาก Firestore
+  List<Map<String, dynamic>> workouts = [];
 
   @override
   void initState() {
@@ -18,31 +18,65 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     loadWorkoutsFromFirestore();
   }
 
-
-//ดึงข้อมูลจากคอลเลกชัน workouts แล้วเรียงจากใหม่ไปเก่า (timestamp)
   Future<void> loadWorkoutsFromFirestore() async {
-    final snapshot =
-        await FirebaseFirestore.instance
-            .collection('workouts')
-            .orderBy('timestamp', descending: true)
-            .get();
+    final snapshot = await FirebaseFirestore.instance
+        .collection('workouts')
+        .orderBy('timestamp', descending: true)
+        .get();
 
     setState(() {
-      workouts =
-          snapshot.docs.map((doc) {
-            final data = doc.data();
-            data['id'] = doc.id; // เพิ่ม docId
-            return data;
-          }).toList();
+      workouts = snapshot.docs.map((doc) {
+        final data = doc.data();
+        data['id'] = doc.id;
+        return data;
+      }).toList();
     });
   }
 
-
-//แปลงเวลา Timestamp จาก Firestore ให้เป็นข้อความที่อ่านง่าย เช่น 28 Jun 2025 21:30
   String formatDate(Timestamp? timestamp) {
     if (timestamp == null) return 'ບໍ່ຮູ້ເວລາ';
     final dt = timestamp.toDate();
     return DateFormat('dd MMM yyyy HH:mm').format(dt);
+  }
+
+  Future<void> deleteWorkout(String id) async {
+    try {
+      await FirebaseFirestore.instance.collection('workouts').doc(id).delete();
+      setState(() {
+        workouts.removeWhere((w) => w['id'] == id);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ລົບຂໍ້ມູນສຳເລັດ')),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('ຜິດພາດໃນການລົບ: $e')),
+      );
+    }
+  }
+
+  void confirmDelete(String id) {
+    showDialog(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('ຢືນຢັນການລົບ'),
+        content: const Text('ທ່ານແນ່ໃຈບໍ່ວ່າຈະລົບການອອກກຳລັງກາຍນີ້?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('ຍົກເລີກ'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              deleteWorkout(id);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('ລົບ'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -52,102 +86,99 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
       appBar: AppBar(
         title: const Text('ປະຫວັດການອອກກຳລັງກາຍ'),
         backgroundColor: Colors.teal[800],
-        elevation: 0,
         centerTitle: true,
       ),
-      body:
-          workouts.isEmpty
-              ? const Center(
-                child: Text(
-                  'ຍັງບໍ່ມີຂໍ້ມູນການອອກກຳລັງກາຍ',
-                  style: TextStyle(color: Colors.white54, fontSize: 18),
-                ),
-              )
-              : ListView.builder(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 12,
-                  horizontal: 20,
-                ),
-                itemCount: workouts.length,
-                itemBuilder: (context, index) {
-                  final workout = workouts[index];
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 14),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [Colors.teal.shade900, Colors.teal.shade700],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.teal.shade900.withOpacity(0.6),
-                          offset: const Offset(0, 4),
-                          blurRadius: 8,
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.tealAccent.shade400,
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.tealAccent.shade400.withOpacity(
-                                  0.6,
-                                ),
-                                blurRadius: 10,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                          ),
-                          child: const Icon(
-                            Icons.fitness_center,
-                            color: Colors.black87,
-                            size: 30,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                workout['title'] ?? 'ບໍ່ລະບຸຂໍ້ມູນ',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 20,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              Text(
-                                'ໄລຍະເວລາ: ${workout['duration']} ວຶນາທີ',
-                                style: TextStyle(
-                                  color: Colors.white.withOpacity(0.75),
-                                  fontSize: 14,
-                                ),
-                              ),
-                              Text(
-                                'ເມື່ອ: ${formatDate(workout['timestamp'])}',
-                                style: TextStyle(
-                                  color: Colors.white.withOpacity(0.6),
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
+      body: workouts.isEmpty
+          ? const Center(
+              child: Text(
+                'ຍັງບໍ່ມີຂໍ້ມູນການອອກກຳລັງກາຍ',
+                style: TextStyle(color: Colors.white54, fontSize: 18),
               ),
+            )
+          : ListView.builder(
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 20),
+              itemCount: workouts.length,
+              itemBuilder: (context, index) {
+                final workout = workouts[index];
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 14),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [Colors.teal.shade900, Colors.teal.shade700],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.teal.shade900.withOpacity(0.6),
+                        offset: const Offset(0, 4),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.tealAccent.shade400,
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.tealAccent.shade400.withOpacity(0.6),
+                              blurRadius: 10,
+                              spreadRadius: 1,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.fitness_center,
+                          color: Colors.black87,
+                          size: 30,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              workout['title'] ?? 'ບໍ່ລະບຸຂໍ້ມູນ',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'ໄລຍະເວລາ: ${workout['duration']} ວຶນາທີ',
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.75),
+                                fontSize: 14,
+                              ),
+                            ),
+                            Text(
+                              'ເມື່ອ: ${formatDate(workout['timestamp'])}',
+                              style: TextStyle(
+                                color: Colors.white.withOpacity(0.6),
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.delete, color: Colors.redAccent),
+                        onPressed: () => confirmDelete(workout['id']),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
     );
   }
 }
